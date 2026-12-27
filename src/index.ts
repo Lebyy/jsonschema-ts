@@ -1,8 +1,10 @@
 // jsonschema-ts — a zero-dependency JSON Schema 2020-12 validator.
 // Scope (README): core/validation keywords + annotation-based unevaluated*.
-// No network, no code generation, no format/content assertions.
+// No network, no code generation, no content assertions. `format` is an
+// annotation by default (2020-12); pass `{ formats: true }` to assert it.
 
 import { patternMatcher } from './regex.ts';
+import { checkFormat } from './format.ts';
 
 export type Schema = boolean | SchemaObject;
 export interface SchemaObject { [keyword: string]: unknown }
@@ -136,11 +138,12 @@ const childPath = (base: string, key: string | number) => `${base}/${escapePoint
 
 /* --------------------------------------------------------------- engine */
 
-export interface CompileOptions { schemas?: Record<string, Schema> }
+export interface CompileOptions { schemas?: Record<string, Schema>; formats?: boolean }
 
 export class Validator {
   readonly root: Schema;
   readonly registry = new Map<string, Target>();
+  private readonly assertFormats: boolean;
   private schemaIds = new WeakMap<object, number>();
   private nextSchemaId = 1;
 
@@ -154,6 +157,7 @@ export class Validator {
   constructor(schema: Schema, options: CompileOptions = {}) {
     if (typeof schema !== 'boolean' && !isObject(schema)) throw new SchemaError('schema must be an object or boolean');
     this.root = schema;
+    this.assertFormats = options.formats === true;
     collectIds(schema, '', this.registry);
     if (options.schemas) {
       for (const [uri, s] of Object.entries(options.schemas)) {
@@ -280,6 +284,10 @@ export class Validator {
       if (typeof schema.minLength === 'number' && [...instance].length < schema.minLength) add('minLength', { limit: schema.minLength });
       if (typeof schema.maxLength === 'number' && [...instance].length > schema.maxLength) add('maxLength', { limit: schema.maxLength });
       if (typeof schema.pattern === 'string' && !patternMatcher(schema.pattern).match(instance)) add('pattern', { pattern: schema.pattern });
+      if (this.assertFormats && typeof schema.format === 'string') {
+        const ok = checkFormat(schema.format, instance);
+        if (ok === false) add('format', { format: schema.format });
+      }
     }
     if (Array.isArray(instance)) {
       if (typeof schema.minItems === 'number' && instance.length < schema.minItems) add('minItems', { limit: schema.minItems });

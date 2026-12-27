@@ -8,10 +8,10 @@ A zero-dependency validator for **Draft 2020-12**: compile a schema, validate an
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.6-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime deps](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-49_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-63_passing-22D3A6?style=for-the-badge)](#-tests)
 [![Official suite](https://img.shields.io/badge/2020--12_suite-1214_passing-18A999?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_2-FFCB6B?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_3-FFCB6B?style=for-the-badge)](#-scope-and-limits)
 
 </div>
 
@@ -28,7 +28,7 @@ See [the validation gate](../../team/research/validation-gate-jsonschema.md) for
 Requires **Node.js 22.6+** (TypeScript is executed through Node's built-in type stripping — no build step).
 
 ```sh
-npm test                                        # 49 tests (unit + official suite)
+npm test                                        # 63 tests (unit + official suite + formats)
 node bin/validate.ts schema.json instance.json # exit 0 valid, 1 invalid, 2 usage
 node bin/validate.ts schema.json instance.json --json
 node bin/validate.ts test/fixtures/demo-schema.json test/fixtures/demo-instance.json
@@ -58,6 +58,25 @@ const r = validateSchema(
 `type`, `enum`, `const`, `required`, `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `minProperties`, `maxProperties`, `dependentSchemas`, `dependentRequired`, `prefixItems`, `items`, `contains`, `minContains`, `maxContains`, `minItems`, `maxItems`, `uniqueItems`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `unevaluatedProperties`, `unevaluatedItems`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` (exact decimal arithmetic), `minLength`, `maxLength`, `pattern`, `$ref`, `$defs`, `$id`, `$anchor`, boolean schemas.
 
 Legacy compatibility extras (not 2020-12, kept because the suite exercises them): `type: "any"`, schema entries inside `type` arrays, `items` as an array + `additionalItems`, boolean `exclusiveMinimum`/`exclusiveMaximum`, `required: true` on a property schema.
+
+### Opt-in `format` assertions
+
+`format` is an annotation by default (2020-12). Pass `{ formats: true }` to assert:
+
+```ts
+import { validateSchema } from 'jsonschema-ts-2020';
+validateSchema({ format: 'date-time' }, 'not a date').valid;                    // true (annotation)
+validateSchema({ format: 'date-time' }, 'not a date', { formats: true }).valid; // false
+```
+
+Implemented (zero dependencies, `src/format.ts`): `date-time`, `date`, `time`, `email`,
+`hostname` (incl. punycode + IDNA context checks), `ipv4`, `ipv6`, `uri`, `uri-reference`,
+`uuid`, `regex`, `json-pointer`. Unknown formats stay annotations.
+
+Official 2020-12 format vectors (`test/fixtures/official-format/`, 615 tests):
+**613 pass / 2 fail** — the two failures are the official `time` group that requires an
+offset (`12:00:00` invalid), which contradicts the `hh:mm:ss` group that treats the offset
+as optional (`08:30:06` valid); this implementation follows the optional-offset group.
 
 ### Benchmark: host `RegExp` vs the NFA
 
@@ -96,6 +115,7 @@ first two families; at n=10–14 the two are within noise.
 ## 🧪 Tests
 
 - `test/basic.test.ts` — 14 hand-written tests: type/subtype rules, sorted error paths, `$ref`/`$anchor`, `unevaluated*` through `allOf`/`$ref`, `prefixItems` + `unevaluatedItems`, `contains`/`minContains`/`maxContains`, `patternProperties`/`additionalProperties`, `dependentSchemas`, `if/then/else`, `not`/`oneOf`/`anyOf`, boolean schemas, exact `multipleOf`, cyclic `$ref` termination, `SchemaError`, `$id` registry.
+- `test/format.test.ts` — runs the official 2020-12 format vectors with `{ formats: true }` (613/615; the 2 failures are the conflicting `time` offset group) plus module-level assertions.
 - `bench/pattern.mjs` — the before/after benchmark table above (`bench/pattern-output.md` is the captured run).
 - `test/redos.test.ts` — the ReDoS benchmark: host `RegExp` on `(a+)+$` against 24 `a`s + `!` is >20 ms (catastrophic), the NFA engine stays linear at 400 / 4000 chars, `validateSchema` with `patternProperties` on 2000 chars is under 500 ms, plus syntax coverage.
 - `test/suite.test.ts` — the vendored official **JSON Schema Test Suite (Draft 2020-12)** subset (31 files under `test/fixtures/official/`): **1214 passing, 0 failing, 113 skipped**.
@@ -114,6 +134,7 @@ first two families; at n=10–14 the two are within noise.
 - **No `content*`** keywords (`contentEncoding`, `contentMediaType`, `contentSchema`).
 - **No remote `$ref`** — only local `$ref` / `$anchor` / `$id` in the same document or the `schemas` registry.
 - **No `$dynamicRef` / `$dynamicAnchor` / `$recursiveRef` / `$vocabulary`** and no custom vocabularies.
+- **`format` is annotation-only unless `{ formats: true }`**; the asserted set is the 12 formats above (no `iri`, `idn-*`, `duration`, `uri-template`, `relative-json-pointer`, `json-pointer` is included).
 - **Linear-time regex** is now the default for `pattern`/`patternProperties` (Thompson NFA, `src/regex.ts`); the ReDoS benchmark in `test/redos.test.ts` measures host `RegExp` vs the NFA on `(a+)+$`. Limits: no backreferences, no lookaround, no named groups, and `\p{...}` supports only `L N M P S Z C` (plus long names); `^`/`$` anchors only at string edges. Patterns outside the subset **fall back to the host `RegExp`** (`patternMatcher` returns `engine: 'regexp'`), which is correct but not linear-time — the benchmark covers the subset only.
 - **No code generation**, no draft-04/06/07 modes, no OpenAPI-specific keywords, no annotation output beyond internal use.
 - **`multipleOf`** uses exact decimal scaling (BigInt) — correct for decimals, no float epsilon.
