@@ -8,10 +8,10 @@ A zero-dependency validator for **Draft 2020-12**: compile a schema, validate an
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.6-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime deps](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
-[![Tests](https://img.shields.io/badge/tests-45_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-49_passing-22D3A6?style=for-the-badge)](#-tests)
 [![Official suite](https://img.shields.io/badge/2020--12_suite-1214_passing-18A999?style=for-the-badge)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/status-slice_1-FFCB6B?style=for-the-badge)](#-scope-and-limits)
+[![Status](https://img.shields.io/badge/status-slice_2-FFCB6B?style=for-the-badge)](#-scope-and-limits)
 
 </div>
 
@@ -28,7 +28,7 @@ See [the validation gate](../../team/research/validation-gate-jsonschema.md) for
 Requires **Node.js 22.6+** (TypeScript is executed through Node's built-in type stripping — no build step).
 
 ```sh
-npm test                                        # 45 tests (unit + official suite)
+npm test                                        # 49 tests (unit + official suite)
 node bin/validate.ts schema.json instance.json # exit 0 valid, 1 invalid, 2 usage
 node bin/validate.ts schema.json instance.json --json
 node bin/validate.ts test/fixtures/demo-schema.json test/fixtures/demo-instance.json
@@ -51,7 +51,7 @@ const r = validateSchema(
 
 - **Compile:** walk the schema once, register `$id` / `$anchor` targets, resolve `$ref` (JSON Pointer, percent-decoded fragments, local registry).
 - **Evaluate:** keywords, applicators (`allOf`/`anyOf`/`oneOf`/`not`/`if`), and annotation collection (`properties`, `patternProperties`, `additionalProperties`, `prefixItems`, `items`, `contains`) — then `unevaluatedProperties` / `unevaluatedItems` run last over the merged annotations.
-- **Report:** every error is `{ instancePath, keyword, params }`, sorted by path then keyword, so CI diffs are stable.
+- **Linear-time regex:** `pattern` / `patternProperties` run on a small Thompson-NFA engine (`src/regex.ts`) — no backtracking, so `(a+)+$` against `a…a!` is linear instead of catastrophic. No backreferences, lookaround or `\p{...}` beyond `L N M P S Z C`.
 
 ### Supported keywords (2020-12)
 
@@ -62,6 +62,7 @@ Legacy compatibility extras (not 2020-12, kept because the suite exercises them)
 ## 🧪 Tests
 
 - `test/basic.test.ts` — 14 hand-written tests: type/subtype rules, sorted error paths, `$ref`/`$anchor`, `unevaluated*` through `allOf`/`$ref`, `prefixItems` + `unevaluatedItems`, `contains`/`minContains`/`maxContains`, `patternProperties`/`additionalProperties`, `dependentSchemas`, `if/then/else`, `not`/`oneOf`/`anyOf`, boolean schemas, exact `multipleOf`, cyclic `$ref` termination, `SchemaError`, `$id` registry.
+- `test/redos.test.ts` — the ReDoS benchmark: host `RegExp` on `(a+)+$` against 24 `a`s + `!` is >20 ms (catastrophic), the NFA engine stays linear at 400 / 4000 chars, `validateSchema` with `patternProperties` on 2000 chars is under 500 ms, plus syntax coverage.
 - `test/suite.test.ts` — the vendored official **JSON Schema Test Suite (Draft 2020-12)** subset (31 files under `test/fixtures/official/`): **1214 passing, 0 failing, 113 skipped**.
 
 **Skipped (113 vectors, listed by the runner):**
@@ -78,7 +79,7 @@ Legacy compatibility extras (not 2020-12, kept because the suite exercises them)
 - **No `content*`** keywords (`contentEncoding`, `contentMediaType`, `contentSchema`).
 - **No remote `$ref`** — only local `$ref` / `$anchor` / `$id` in the same document or the `schemas` registry.
 - **No `$dynamicRef` / `$dynamicAnchor` / `$recursiveRef` / `$vocabulary`** and no custom vocabularies.
-- **No `pattern` linear-time guarantee yet** — `pattern`/`patternProperties` use the host `RegExp` (backtracking engine), so the "DoS-resistant" claim from the gate is **not yet measured**; that is the next slice (a linear-time matcher + adversarial tests).
+- **Linear-time regex** is now the default for `pattern`/`patternProperties` (Thompson NFA, `src/regex.ts`); the ReDoS benchmark in `test/redos.test.ts` measures host `RegExp` vs the NFA on `(a+)+$`. Limits: no backreferences, no lookaround, no named groups, and `\p{...}` supports only `L N M P S Z C` (plus long names); `^`/`$` anchors only at string edges.
 - **No code generation**, no draft-04/06/07 modes, no OpenAPI-specific keywords, no annotation output beyond internal use.
 - **`multipleOf`** uses exact decimal scaling (BigInt) — correct for decimals, no float epsilon.
 - **Cycle guard** is a per-path depth cap (200) + schema-identity check; pathological schemas can still be slow.
@@ -86,7 +87,7 @@ Legacy compatibility extras (not 2020-12, kept because the suite exercises them)
 
 ## 🗺️ Next slices
 
-- Linear-time `pattern` matcher + adversarial timing tests (makes the DoS claim measurable).
+- Publish to npm and a browser playground page.
 - `format` assertions (opt-in) and `content*`.
 - Remote `$ref` with a fetch-free registry option.
 
