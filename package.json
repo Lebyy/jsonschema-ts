@@ -1,0 +1,17 @@
+{
+  "name": "jsonschema-ts-2020",
+  "version": "0.1.0",
+  "description": "Zero-dependency JSON Schema 2020-12 validator with deterministic error paths and annotation-based unevaluatedProperties/unevaluatedItems.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "bin": { "validate-json-schema": "bin/validate.ts" },
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "suite": "node --test test/suite.test.ts",
+    "demo": "node bin/validate.ts test/fixtures/demo-schema.json test/fixtures/demo-instance.json"
+  },
+  "files": ["src", "bin", "assets", "README.md", "LICENSE"]
+}

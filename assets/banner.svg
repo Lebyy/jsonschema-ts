@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="jsonschema-ts: a zero-dependency JSON Schema 2020-12 validator with deterministic error paths">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#131a33"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6d5df6"/>
+      <stop offset="1" stop-color="#18a999"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="360" rx="22" fill="url(#bg)"/>
+  <circle cx="1010" cy="70" r="150" fill="#6d5df6" opacity="0.18"/>
+  <circle cx="1120" cy="300" r="110" fill="#18a999" opacity="0.16"/>
+  <text x="64" y="112" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="20" fill="#8b97b8" letter-spacing="2">JSON SCHEMA · DRAFT 2020-12</text>
+  <text x="64" y="178" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial" font-size="58" font-weight="800" fill="#f6f8ff">jsonschema-ts</text>
+  <text x="64" y="232" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial" font-size="22" fill="#c3cbe4">Compile a schema. Validate an instance. Get deterministic error paths.</text>
+  <rect x="64" y="264" width="372" height="48" rx="12" fill="url(#accent)" opacity="0.95"/>
+  <text x="86" y="295" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="18" fill="#08101f">zero runtime dependencies · 1 CLI</text>
+  <text x="64" y="345" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" fill="#7f8aa8">✓ 1214 official 2020-12 tests · &#8249;instancePath, keyword&#8250; errors · unevaluated* annotation engine</text>
+</svg>

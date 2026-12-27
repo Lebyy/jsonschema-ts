@@ -1,0 +1,95 @@
+<div align="center">
+
+<img src="assets/banner.svg" alt="jsonschema-ts: a zero-dependency JSON Schema 2020-12 validator with deterministic error paths" width="100%" />
+
+### 🔎 JSON Schema 2020-12, validated in one small TypeScript file
+
+A zero-dependency validator for **Draft 2020-12**: compile a schema, validate an instance, get sorted `instancePath` + `keyword` errors. Includes the annotation engine for `unevaluatedProperties` / `unevaluatedItems` and a `validate` CLI with exit codes 0 / 1 / 2.
+
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Runtime deps](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
+[![Tests](https://img.shields.io/badge/tests-45_passing-22D3A6?style=for-the-badge)](#-tests)
+[![Official suite](https://img.shields.io/badge/2020--12_suite-1214_passing-18A999?style=for-the-badge)](#-tests)
+[![License](https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge)](LICENSE)
+[![Status](https://img.shields.io/badge/status-slice_1-FFCB6B?style=for-the-badge)](#-scope-and-limits)
+
+</div>
+
+---
+
+## ✨ Why this exists
+
+Node has no built-in JSON Schema validator, and the two common JavaScript validators are either large (codegen-based) or reported unmaintained. This project takes the smallest useful slice: a **single-file, zero-dependency 2020-12 engine** with deterministic errors for CI and a published conformance number against the official test suite.
+
+See [the validation gate](../../team/research/validation-gate-jsonschema.md) for the dated demand evidence.
+
+## 🚀 Run it
+
+Requires **Node.js 20+** (TypeScript is executed through Node's built-in type stripping — no build step).
+
+```sh
+npm test                                        # 45 tests (unit + official suite)
+node bin/validate.ts schema.json instance.json # exit 0 valid, 1 invalid, 2 usage
+node bin/validate.ts schema.json instance.json --json
+node bin/validate.ts test/fixtures/demo-schema.json test/fixtures/demo-instance.json
+```
+
+```js
+import { validateSchema } from './src/index.ts';
+
+const r = validateSchema(
+  { type: 'object', required: ['name'], properties: { name: { type: 'string' } }, unevaluatedProperties: false },
+  { name: 'Ada', extra: true },
+);
+// r.valid === false
+// r.errors -> [{ instancePath: '/extra', keyword: 'unevaluatedProperties', params: { property: 'extra' } }]
+```
+
+## 🧰 How it works
+
+<img src="assets/flow.svg" alt="Pipeline: schema JSON is compiled into a node graph with a ref registry, validated against the instance, and produces sorted errors with instancePath and keyword" width="100%" />
+
+- **Compile:** walk the schema once, register `$id` / `$anchor` targets, resolve `$ref` (JSON Pointer, percent-decoded fragments, local registry).
+- **Evaluate:** keywords, applicators (`allOf`/`anyOf`/`oneOf`/`not`/`if`), and annotation collection (`properties`, `patternProperties`, `additionalProperties`, `prefixItems`, `items`, `contains`) — then `unevaluatedProperties` / `unevaluatedItems` run last over the merged annotations.
+- **Report:** every error is `{ instancePath, keyword, params }`, sorted by path then keyword, so CI diffs are stable.
+
+### Supported keywords (2020-12)
+
+`type`, `enum`, `const`, `required`, `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `minProperties`, `maxProperties`, `dependentSchemas`, `dependentRequired`, `prefixItems`, `items`, `contains`, `minContains`, `maxContains`, `minItems`, `maxItems`, `uniqueItems`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `unevaluatedProperties`, `unevaluatedItems`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` (exact decimal arithmetic), `minLength`, `maxLength`, `pattern`, `$ref`, `$defs`, `$id`, `$anchor`, boolean schemas.
+
+Legacy compatibility extras (not 2020-12, kept because the suite exercises them): `type: "any"`, schema entries inside `type` arrays, `items` as an array + `additionalItems`, boolean `exclusiveMinimum`/`exclusiveMaximum`, `required: true` on a property schema.
+
+## 🧪 Tests
+
+- `test/basic.test.ts` — 14 hand-written tests: type/subtype rules, sorted error paths, `$ref`/`$anchor`, `unevaluated*` through `allOf`/`$ref`, `prefixItems` + `unevaluatedItems`, `contains`/`minContains`/`maxContains`, `patternProperties`/`additionalProperties`, `dependentSchemas`, `if/then/else`, `not`/`oneOf`/`anyOf`, boolean schemas, exact `multipleOf`, cyclic `$ref` termination, `SchemaError`, `$id` registry.
+- `test/suite.test.ts` — the vendored official **JSON Schema Test Suite (Draft 2020-12)** subset (31 files under `test/fixtures/official/`): **1214 passing, 0 failing, 113 skipped**.
+
+**Skipped (113 vectors, listed by the runner):**
+
+| Why | Vectors |
+|---|---|
+| Remote `$ref` (`http://localhost:1234/...`) — no network / no remote registry | `ref.json`, `anchor.json` groups that use them |
+| Legacy keywords: `dependencies`, `divisibleBy`, `extends`, `disallow`, `id` | `dependentRequired`, `dependentSchemas`, `multipleOf`, `additionalProperties` legacy groups |
+| `$dynamicRef` / `$recursiveRef` groups | `unevaluatedItems`, `unevaluatedProperties` dynamic groups |
+
+## 🗺️ Scope and limits (honest gaps)
+
+- **No `format` assertions** (`email`, `uri`, `date-time`, …) — `format` is ignored (annotation only).
+- **No `content*`** keywords (`contentEncoding`, `contentMediaType`, `contentSchema`).
+- **No remote `$ref`** — only local `$ref` / `$anchor` / `$id` in the same document or the `schemas` registry.
+- **No `$dynamicRef` / `$dynamicAnchor` / `$recursiveRef` / `$vocabulary`** and no custom vocabularies.
+- **No `pattern` linear-time guarantee yet** — `pattern`/`patternProperties` use the host `RegExp` (backtracking engine), so the "DoS-resistant" claim from the gate is **not yet measured**; that is the next slice (a linear-time matcher + adversarial tests).
+- **No code generation**, no draft-04/06/07 modes, no OpenAPI-specific keywords, no annotation output beyond internal use.
+- **`multipleOf`** uses exact decimal scaling (BigInt) — correct for decimals, no float epsilon.
+- **Cycle guard** is a per-path depth cap (200) + schema-identity check; pathological schemas can still be slow.
+- Only tested on Node 20/22 with `node --test`; no npm publish yet (`package.json` is ready).
+
+## 🗺️ Next slices
+
+- Linear-time `pattern` matcher + adversarial timing tests (makes the DoS claim measurable).
+- `format` assertions (opt-in) and `content*`.
+- Remote `$ref` with a fetch-free registry option.
+
+## 📜 License
+
+MIT — see [LICENSE](LICENSE).
