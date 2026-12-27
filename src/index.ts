@@ -2,7 +2,7 @@
 // Scope (README): core/validation keywords + annotation-based unevaluated*.
 // No network, no code generation, no format/content assertions.
 
-import { compilePattern } from './regex.ts';
+import { patternMatcher } from './regex.ts';
 
 export type Schema = boolean | SchemaObject;
 export interface SchemaObject { [keyword: string]: unknown }
@@ -279,7 +279,7 @@ export class Validator {
     if (typeof instance === 'string') {
       if (typeof schema.minLength === 'number' && [...instance].length < schema.minLength) add('minLength', { limit: schema.minLength });
       if (typeof schema.maxLength === 'number' && [...instance].length > schema.maxLength) add('maxLength', { limit: schema.maxLength });
-      if (typeof schema.pattern === 'string' && !compilePattern(schema.pattern)(instance)) add('pattern', { pattern: schema.pattern });
+      if (typeof schema.pattern === 'string' && !patternMatcher(schema.pattern).match(instance)) add('pattern', { pattern: schema.pattern });
     }
     if (Array.isArray(instance)) {
       if (typeof schema.minItems === 'number' && instance.length < schema.minItems) add('minItems', { limit: schema.minItems });
@@ -313,7 +313,7 @@ export class Validator {
       }
       if (isObject(schema.patternProperties)) {
         for (const [pat, sub] of Object.entries(schema.patternProperties)) {
-          const matches = compilePattern(pat);
+          const matches = patternMatcher(pat).match;
           for (const k of Object.keys(instance)) {
             if (matches(k)) { annot.props.add(k); inner(sub as Schema, childPath(instancePath, k), instance[k], localBase); }
           }
@@ -321,7 +321,7 @@ export class Validator {
       }
       if (schema.additionalProperties !== undefined) {
         const known = new Set<string>(Object.keys((schema.properties as object) || {}));
-        const pats = Object.keys((schema.patternProperties as object) || {}).map((p) => compilePattern(p));
+        const pats = Object.keys((schema.patternProperties as object) || {}).map((p) => patternMatcher(p).match);
         for (const k of Object.keys(instance)) {
           if (known.has(k) || pats.some((matches) => matches(k))) continue;
           annot.props.add(k);

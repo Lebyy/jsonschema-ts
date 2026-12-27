@@ -328,3 +328,26 @@ export function compilePattern(pattern: string): (input: string) => boolean {
     return re.test(input);
   };
 }
+
+export type PatternEngine = { match: (input: string) => boolean; engine: 'nfa' | 'regexp' };
+
+/**
+ * Compile a JSON Schema pattern. Uses the linear-time NFA when the pattern is
+ * in its supported subset; otherwise falls back to the host RegExp (and says so),
+ * so an exotic pattern (backreference, lookaround, named group) still works.
+ */
+const cache = new Map<string, PatternEngine>();
+
+export function patternMatcher(pattern: string): PatternEngine {
+  const hit = cache.get(pattern);
+  if (hit) return hit;
+  let made: PatternEngine;
+  try {
+    made = { match: compilePattern(pattern), engine: 'nfa' };
+  } catch {
+    const re = new RegExp(pattern, 'u');
+    made = { match: (input: string) => re.test(input), engine: 'regexp' };
+  }
+  cache.set(pattern, made);
+  return made;
+}

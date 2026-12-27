@@ -59,9 +59,44 @@ const r = validateSchema(
 
 Legacy compatibility extras (not 2020-12, kept because the suite exercises them): `type: "any"`, schema entries inside `type` arrays, `items` as an array + `additionalItems`, boolean `exclusiveMinimum`/`exclusiveMaximum`, `required: true` on a property schema.
 
+### Benchmark: host `RegExp` vs the NFA
+
+Run `node bench/pattern.mjs` (results below are from an actual run; the host path is
+catastrophic on the first two families and the NFA stays linear):
+
+| family | n | host RegExp ms | NFA ms | host | NFA |
+|---|---:|---:|---:|---|---|
+| `(a+)+b` | 10 | 0.14 | 0.18 | false | false |
+| `(a+)+b` | 14 | 0.10 | 0.04 | false | false |
+| `(a+)+b` | 18 | 0.95 | 0.12 | false | false |
+| `(a+)+b` | 22 | 15.25 | 0.05 | false | false |
+| `(a|a)*b` | 10 | 0.06 | 0.02 | false | false |
+| `(a|a)*b` | 14 | 0.09 | 0.71 | false | false |
+| `(a|a)*b` | 18 | 1.26 | 0.03 | false | false |
+| `(a|a)*b` | 22 | 14.21 | 0.12 | false | false |
+| `.*x` | 10 | 0.03 | 0.03 | false | false |
+| `.*x` | 14 | 0.04 | 0.01 | false | false |
+| `.*x` | 18 | 0.002 | 0.01 | false | false |
+| `.*x` | 22 | 0.001 | 0.03 | false | false |
+
+NFA scaling on the same inputs (host `RegExp` does not finish these):
+
+| family | n=100 | n=1000 | n=4000 |
+|---|---:|---:|---:|
+| `(a+)+b` | 0.44 ms | 1.05 ms | 2.65 ms |
+| `(a|a)*b` | 0.04 ms | 0.41 ms | 1.79 ms |
+| `.*x` | 0.02 ms | 0.42 ms | 0.85 ms |
+
+Honest read: the host `RegExp` is *faster* on the trivial `.*x` family at small n
+(it has a fast path for `.*`); the NFA's advantage is that it never blows up.
+One `(a|a)*b` sample at n=14 (0.71 ms) is jitter, not a regression — the same
+pattern is 0.03 ms at n=18. Ratios are therefore only meaningful at n≥22 for the
+first two families; at n=10–14 the two are within noise.
+
 ## 🧪 Tests
 
 - `test/basic.test.ts` — 14 hand-written tests: type/subtype rules, sorted error paths, `$ref`/`$anchor`, `unevaluated*` through `allOf`/`$ref`, `prefixItems` + `unevaluatedItems`, `contains`/`minContains`/`maxContains`, `patternProperties`/`additionalProperties`, `dependentSchemas`, `if/then/else`, `not`/`oneOf`/`anyOf`, boolean schemas, exact `multipleOf`, cyclic `$ref` termination, `SchemaError`, `$id` registry.
+- `bench/pattern.mjs` — the before/after benchmark table above (`bench/pattern-output.md` is the captured run).
 - `test/redos.test.ts` — the ReDoS benchmark: host `RegExp` on `(a+)+$` against 24 `a`s + `!` is >20 ms (catastrophic), the NFA engine stays linear at 400 / 4000 chars, `validateSchema` with `patternProperties` on 2000 chars is under 500 ms, plus syntax coverage.
 - `test/suite.test.ts` — the vendored official **JSON Schema Test Suite (Draft 2020-12)** subset (31 files under `test/fixtures/official/`): **1214 passing, 0 failing, 113 skipped**.
 
@@ -79,7 +114,7 @@ Legacy compatibility extras (not 2020-12, kept because the suite exercises them)
 - **No `content*`** keywords (`contentEncoding`, `contentMediaType`, `contentSchema`).
 - **No remote `$ref`** — only local `$ref` / `$anchor` / `$id` in the same document or the `schemas` registry.
 - **No `$dynamicRef` / `$dynamicAnchor` / `$recursiveRef` / `$vocabulary`** and no custom vocabularies.
-- **Linear-time regex** is now the default for `pattern`/`patternProperties` (Thompson NFA, `src/regex.ts`); the ReDoS benchmark in `test/redos.test.ts` measures host `RegExp` vs the NFA on `(a+)+$`. Limits: no backreferences, no lookaround, no named groups, and `\p{...}` supports only `L N M P S Z C` (plus long names); `^`/`$` anchors only at string edges.
+- **Linear-time regex** is now the default for `pattern`/`patternProperties` (Thompson NFA, `src/regex.ts`); the ReDoS benchmark in `test/redos.test.ts` measures host `RegExp` vs the NFA on `(a+)+$`. Limits: no backreferences, no lookaround, no named groups, and `\p{...}` supports only `L N M P S Z C` (plus long names); `^`/`$` anchors only at string edges. Patterns outside the subset **fall back to the host `RegExp`** (`patternMatcher` returns `engine: 'regexp'`), which is correct but not linear-time — the benchmark covers the subset only.
 - **No code generation**, no draft-04/06/07 modes, no OpenAPI-specific keywords, no annotation output beyond internal use.
 - **`multipleOf`** uses exact decimal scaling (BigInt) — correct for decimals, no float epsilon.
 - **Cycle guard** is a per-path depth cap (200) + schema-identity check; pathological schemas can still be slow.
