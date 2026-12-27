@@ -6,7 +6,7 @@
 
 A zero-dependency validator for **Draft 2020-12**: compile a schema, validate an instance, get sorted `instancePath` + `keyword` errors. Includes the annotation engine for `unevaluatedProperties` / `unevaluatedItems` and a `validate` CLI with exit codes 0 / 1 / 2.
 
-[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.6-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Runtime deps](https://img.shields.io/badge/runtime_dependencies-0-3B82F6?style=for-the-badge)](#-how-it-works)
 [![Tests](https://img.shields.io/badge/tests-45_passing-22D3A6?style=for-the-badge)](#-tests)
 [![Official suite](https://img.shields.io/badge/2020--12_suite-1214_passing-18A999?style=for-the-badge)](#-tests)
@@ -25,7 +25,7 @@ See [the validation gate](../../team/research/validation-gate-jsonschema.md) for
 
 ## 🚀 Run it
 
-Requires **Node.js 20+** (TypeScript is executed through Node's built-in type stripping — no build step).
+Requires **Node.js 22.6+** (TypeScript is executed through Node's built-in type stripping — no build step).
 
 ```sh
 npm test                                        # 45 tests (unit + official suite)
@@ -82,7 +82,7 @@ Legacy compatibility extras (not 2020-12, kept because the suite exercises them)
 - **No code generation**, no draft-04/06/07 modes, no OpenAPI-specific keywords, no annotation output beyond internal use.
 - **`multipleOf`** uses exact decimal scaling (BigInt) — correct for decimals, no float epsilon.
 - **Cycle guard** is a per-path depth cap (200) + schema-identity check; pathological schemas can still be slow.
-- Only tested on Node 20/22 with `node --test`; no npm publish yet (`package.json` is ready).
+- Tested on Node 22/24 in CI (Node 20 cannot strip TypeScript types natively); no npm publish yet (`package.json` is ready).
 
 ## 🗺️ Next slices
 
